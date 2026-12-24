@@ -202,7 +202,7 @@ def find_adaptive_resolutions(
     min_modularity: float = 0.2,
     max_modularity_gap: float = 0.1,
     base_resolution: float = 0,
-    enforce_theorem1: bool = True,
+    enforce_theorem1: bool = False,
 ):
     """
     Modularity-guided resolution search, augmented with Theorem-1 refinement check.
