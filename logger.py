@@ -66,6 +66,8 @@ class Logger(object):
             filename = f'results/{args.dataset}.csv'
             print(f"Saving results to {filename}")
             with open(f"{filename}", 'a+') as write_obj:
+ 
+
                 write_obj.write(
                         f"{args.dataset}, "
                         f"{args.res}, "
@@ -83,6 +85,10 @@ class Logger(object):
                         f"metric: {args.metric}, "
                         f"LPF: {args.LPF}, "
                         f"NF: {args.NF}, "
+                        f"NF_norm: {args.NF_norm}, "
+                        f"CFR: {getattr(args, 'CFR', 1.0)}, "
+                        f"head: {getattr(args, 'head', 'flat')}, "
+                        f"Is Directed: {getattr(args, 'dir', 0)}, "
                         f'Highest Train: {r0.mean():.2f} ± {r0.std():.2f}, '
                         f'Highest Test: {r1.mean():.2f} ± {r1.std():.2f}, '
                         f'Highest Valid: {r2.mean():.2f} ± {r2.std():.2f}, '
@@ -92,6 +98,9 @@ class Logger(object):
                         f'Training time: {training_time}, '
                         f'Total time: {clustering_time + training_time},\n'
                     )
+
+
+
 
 
 
