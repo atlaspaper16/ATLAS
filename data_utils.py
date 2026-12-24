@@ -172,7 +172,7 @@ def rand_train_test_idx(label, train_prop=0.6, valid_prop=0.2, ignore_negative=T
 def is_linkx_dataset():
     linkx_names = {
         'arxiv-year', 'genius', 'fb100',
-        'penn94', 'twitch-gamer', 'wiki'
+        'penn94', 'wiki'
     }
     return linkx_names
 
@@ -199,6 +199,21 @@ def load_fixed_splits(data_dir, dataset, name, pkl_path=None):
             splits['valid'] = torch.where(torch.logical_or(data.val_mask, data.stopping_mask)[:,i])[0]
             splits['test'] = torch.where(data.test_mask[:])[0]
             splits_lst.append(splits)
+    #elif name == 'twitch-gamer':
+        #splits = dataset.get_idx_split(train_prop=0.5, valid_prop=0.25)
+        #splits_lst.append(splits)
+
+    elif name == 'twitch-gamer':
+        split = np.load(f'{data_dir}/splits/twitch-gamer-splits.npy', allow_pickle=True)
+
+        for i in range(split.shape[0]):
+            splits = {}
+            splits['train'] = torch.from_numpy(np.asarray(split[i]['train'])).long()
+            splits['valid'] = torch.from_numpy(np.asarray(split[i]['valid'])).long()
+            splits['test'] = torch.from_numpy(np.asarray(split[i]['test'])).long()
+            splits_lst.append(splits)
+
+
     elif name in ['amazon-computer', 'amazon-photo', 'coauthor-cs', 'coauthor-physics']:
         splits = {}
         idx = np.load(f'{data_dir}/{name}_split.npz')
@@ -230,6 +245,84 @@ def load_fixed_splits(data_dir, dataset, name, pkl_path=None):
             splits["test"] = torch.as_tensor(node_idx[test_masks[i]])
             splits_lst.append(splits)
 
+
+
+    elif name in ['arxiv-year']:
+        split_path = f'{data_dir}/splits/arxiv-year-splits.npy'
+        split = np.load(split_path, allow_pickle=True)
+
+        for i in range(len(split)):
+            s = split[i]
+            if not isinstance(s, dict):
+                s = s.item()
+
+            valid_key = 'valid' if 'valid' in s else 'val'
+
+            splits = {
+                'train': torch.from_numpy(np.asarray(s['train'], dtype=np.int64)),
+                'valid': torch.from_numpy(np.asarray(s[valid_key], dtype=np.int64)),
+                'test':  torch.from_numpy(np.asarray(s['test'], dtype=np.int64)),
+            }
+            splits_lst.append(splits)
+    elif name in ['snap-patents']:
+        split_path = f'{data_dir}/splits/snap-patents-splits.npy'
+        split = np.load(split_path, allow_pickle=True)
+        print("Number of split:",len(split))
+        for i in range(len(split)):
+            s = split[i]
+            if not isinstance(s, dict):
+                s = s.item()
+
+            valid_key = 'valid' if 'valid' in s else 'val'
+
+            train_idx = np.asarray(s['train'], dtype=np.int64)
+            valid_idx = np.asarray(s[valid_key], dtype=np.int64)
+            test_idx  = np.asarray(s['test'], dtype=np.int64)
+
+        # sanity check: no duplicates inside each split
+            assert len(np.unique(train_idx)) == len(train_idx), \
+                f"Duplicate nodes found inside train split {i}"
+            assert len(np.unique(valid_idx)) == len(valid_idx), \
+                f"Duplicate nodes found inside valid split {i}"
+            assert len(np.unique(test_idx)) == len(test_idx), \
+                f"Duplicate nodes found inside test split {i}"
+
+        # sanity check: no overlap across train/valid/test
+            train_set = set(train_idx.tolist())
+            valid_set = set(valid_idx.tolist())
+            test_set  = set(test_idx.tolist())
+
+            assert train_set.isdisjoint(valid_set), \
+                f"Data leakage between train/valid in split {i}: {len(train_set & valid_set)} overlapping nodes"
+            assert train_set.isdisjoint(test_set), \
+                f"Data leakage between train/test in split {i}: {len(train_set & test_set)} overlapping nodes"
+            assert valid_set.isdisjoint(test_set), \
+                f"Data leakage between valid/test in split {i}: {len(valid_set & test_set)} overlapping nodes"
+
+            splits = {
+                'train': torch.from_numpy(train_idx),
+                'valid': torch.from_numpy(valid_idx),
+                'test':  torch.from_numpy(test_idx),
+            }
+            splits_lst.append(splits)
+
+    elif name in ['genius']:
+        split_path = f'{data_dir}/splits/genius-splits.npy'
+        split = np.load(split_path, allow_pickle=True)
+
+        for i in range(len(split)):
+            s = split[i]
+            if not isinstance(s, dict):
+                s = s.item()
+
+            valid_key = 'valid' if 'valid' in s else 'val'
+
+            splits = {
+                'train': torch.from_numpy(np.asarray(s['train'], dtype=np.int64)),
+                'valid': torch.from_numpy(np.asarray(s[valid_key], dtype=np.int64)),
+                'test':  torch.from_numpy(np.asarray(s['test'], dtype=np.int64)),
+            }
+            splits_lst.append(splits)
 
     elif name in is_linkx_dataset():
         torch_dataset = LINKXDataset(name=name, root=f'{data_dir}/linkx/')
@@ -353,17 +446,6 @@ def load_fixed_splits(data_dir, dataset, name, pkl_path=None):
             splits_lst.append(split)
 
 
-    elif name.startswith('twitch-'):
-        lang_code = name.split("-")[1].upper()
-        assert lang_code in ('DE', 'ENGB', 'ES', 'FR', 'PTBR', 'RU', 'TW'), "Unsupported Twitch language code."
-
-        target_path = f"{data_dir}/twitch/{lang_code}/musae_{lang_code}_target.csv"
-        label = np.genfromtxt(target_path, delimiter=',', skip_header=1, usecols=1)  # Skip node ID column
-        label_tensor = torch.tensor(label, dtype=torch.long)
-
-        for _ in range(1):  # Generate 10 random splits
-            train_idx, val_idx, test_idx = rand_train_test_idx(label_tensor, train_prop=0.6, valid_prop=0.2, pkl_path=pkl_path)
-            splits_lst.append({'train': train_idx, 'valid': val_idx, 'test': test_idx})
 
         # NEW: OGB Node Property Prediction datasets
     elif name.startswith("ogbn-"):
@@ -396,6 +478,25 @@ def load_fixed_splits(data_dir, dataset, name, pkl_path=None):
             'test': torch.where(data.test_mask)[0],
         }
         splits_lst.append(splits)
+        
+    elif name in ['snap-patents']:
+        split_path = f'{data_dir}/splits/snap-patents-splits.npy'
+        split = np.load(split_path, allow_pickle=True)
+        
+        for i in range(len(split)):
+            s = split[i]
+            if not isinstance(s, dict):
+                s = s.item()
+
+            valid_key = 'valid' if 'valid' in s else 'val'
+
+            splits = {
+                'train': torch.from_numpy(np.asarray(s['train'], dtype=np.int64)),
+                'valid': torch.from_numpy(np.asarray(s[valid_key], dtype=np.int64)),
+                'test':  torch.from_numpy(np.asarray(s['test'], dtype=np.int64)),
+            }
+            splits_lst.append(splits)
+    
 
 
     else:
@@ -460,7 +561,9 @@ def eval_rocauc(y_true, y_pred):
 
 
 dataset_drive_url = {
-    'snap-patents' : '1ldh23TSY1PwXia6dU0MYcpyEgX-w3Hia',
-    'pokec' : '1dNs5E7BrWJbgcHeQ_zuy5Ozp2tRCWG0y',
+    'twitch-gamer_feat': '1fA9VIIEI8N0L27MSQfcBzJgRQLvSbrvR',
+    'twitch-gamer_edges': '1XLETC6dG3lVl7kDmytEJ52hvDMVdxnZ0',
+    'snap-patents': '1ldh23TSY1PwXia6dU0MYcpyEgX-w3Hia',
+    'pokec': '1dNs5E7BrWJbgcHeQ_zuy5Ozp2tRCWG0y',
     'yelp-chi': '1fAXtTVQS4CfEk4asqrFw9EPmlUPGbGtJ',
 }
