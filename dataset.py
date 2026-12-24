@@ -1,7 +1,9 @@
+#from data_utils import dataset_drive_url, rand_train_test_idx, even_quantile_labels
 import torch
 import torch.nn.functional as F
 from torch_geometric.data import Data
 from ogb.nodeproppred import PygNodePropPredDataset, Evaluator
+from ogb.nodeproppred import PygNodePropPredDataset, Evaluator, NodePropPredDataset
 from torch_geometric.data.data import DataEdgeAttr # Changed this import
 from logger import Logger
 from torch_geometric.data.data import DataEdgeAttr, DataTensorAttr
@@ -40,6 +42,31 @@ import csv
 
 
 
+
+def even_quantile_labels(vals, nclasses, verbose=True):
+    """ partitions vals into nclasses by a quantile based split,
+    where the first class is less than the 1/nclasses quantile,
+    second class is less than the 2/nclasses quantile, and so on
+
+    vals is np array
+    returns an np array of int class labels
+    """
+    label = -1 * np.ones(vals.shape[0], dtype=int)
+    interval_lst = []
+    lower = -np.inf
+    for k in range(nclasses - 1):
+        upper = np.nanquantile(vals, (k + 1) / nclasses)
+        interval_lst.append((lower, upper))
+        inds = (vals >= lower) * (vals < upper)
+        label[inds] = k
+        lower = upper
+    label[vals >= lower] = nclasses - 1
+    interval_lst.append((lower, np.inf))
+    if verbose:
+        print('Class Label Intervals:')
+        for class_idx, interval in enumerate(interval_lst):
+            print(f'Class {class_idx}: [{interval[0]}, {interval[1]})]')
+    return label
 
 class NCDataset(object):
     def __init__(self, name):
@@ -112,10 +139,28 @@ def is_attributed_graph_dataset(name):
 
 def is_linkx_dataset(name):
     linkx_names = {
-        'arxiv-year', 'genius', 'fb100',
-        'penn94', 'twitch-gamer', 'wiki'
+        #'arxiv-year', 
+        'genius', 'fb100',
+        'penn94', 'wiki'
     }
     return name in linkx_names
+
+def load_arxiv_year_dataset(data_dir, nclass=5):
+    ogb_dataset = NodePropPredDataset(name='ogbn-arxiv', root=f'{data_dir}/ogb')
+
+    dataset = NCDataset('arxiv-year')
+    dataset.graph = ogb_dataset.graph
+    dataset.graph['edge_index'] = torch.as_tensor(dataset.graph['edge_index'])
+    dataset.graph['node_feat'] = torch.as_tensor(dataset.graph['node_feat'])
+
+    years = dataset.graph['node_year'].flatten()
+    label = even_quantile_labels(years, nclass, verbose=False)
+
+    dataset.label = torch.as_tensor(label, dtype=torch.long).reshape(-1, 1)
+    dataset.num_nodes = int(dataset.graph['num_nodes'])   # needed by your main_community.py
+    return dataset
+
+
 
 def load_dataset(data_dir, dataname, sub_dataname=''):
     """ Loader for NCDataset
@@ -124,6 +169,8 @@ def load_dataset(data_dir, dataname, sub_dataname=''):
     print(dataname)
     if dataname in  ('amazon-photo', 'amazon-computer'):
         dataset = load_amazon_dataset(data_dir, dataname)
+    elif dataname == 'arxiv-year':
+        dataset = load_arxiv_year_dataset(data_dir)
     elif dataname in  ('coauthor-cs', 'coauthor-physics'):
         dataset = load_coauthor_dataset(data_dir, dataname)
     elif dataname in ('roman-empire', 'amazon-ratings', 'minesweeper', 'tolokers', 'questions'):
@@ -154,6 +201,8 @@ def load_dataset(data_dir, dataname, sub_dataname=''):
         dataset = load_wikipedia_network_dataset(data_dir, dataname)
     elif dataname == 'BGP':
         dataset = load_bgp_dataset(data_dir)
+    elif dataname == 'twitch-gamer':
+        dataset = load_twitch_gamer_dataset(data_dir)
     elif dataname.startswith('twitch-'):
         dataset = load_twitch_dataset(data_dir, dataname)
     elif dataname == 'wiki-cooc':
@@ -164,6 +213,65 @@ def load_dataset(data_dir, dataname, sub_dataname=''):
     else:
         raise ValueError('Invalid dataname')
     return dataset
+
+
+
+def load_twitch_gamer(nodes, task="mature"):
+    nodes = nodes.drop('numeric_id', axis=1)
+
+    nodes['created_at'] = nodes['created_at'].replace('-', '', regex=True).astype(int)
+    nodes['updated_at'] = nodes['updated_at'].replace('-', '', regex=True).astype(int)
+
+    one_hot = {k: v for v, k in enumerate(nodes['language'].unique())}
+    nodes['language'] = [one_hot[lang] for lang in nodes['language']]
+
+    label = nodes[task].to_numpy()
+    features = nodes.drop(task, axis=1).to_numpy()
+    return label, features
+
+
+def load_twitch_gamer_dataset(data_dir, task="mature", normalize=True):
+    feat_path = f"{data_dir}/twitch-gamer_feat.csv"
+    edge_path = f"{data_dir}/twitch-gamer_edges.csv"
+
+    if not path.exists(feat_path):
+        gdown.download(id=dataset_drive_url['twitch-gamer_feat'],
+                       output=feat_path, quiet=False)
+
+    if not path.exists(edge_path):
+        gdown.download(id=dataset_drive_url['twitch-gamer_edges'],
+                       output=edge_path, quiet=False)
+
+    edges = pd.read_csv(edge_path)
+    nodes = pd.read_csv(feat_path)
+
+    edge_index = torch.tensor(edges.to_numpy(), dtype=torch.long).t().contiguous()
+
+    label, features = load_twitch_gamer(nodes, task)
+    node_feat = torch.tensor(features, dtype=torch.float)
+
+    if normalize:
+        mean = node_feat.mean(dim=0, keepdim=True)
+        std = node_feat.std(dim=0, keepdim=True)
+        std[std == 0] = 1
+        node_feat = (node_feat - mean) / std
+
+    dataset = NCDataset("twitch-gamer")
+    dataset.graph = {
+        'edge_index': edge_index,
+        'node_feat': node_feat,
+        'edge_feat': None,
+        'num_nodes': node_feat.size(0)
+    }
+    dataset.label = torch.tensor(label, dtype=torch.long)
+    dataset.num_nodes = node_feat.size(0)
+
+    return dataset
+
+
+
+
+
 
 
 def load_graphsaint_dataset(data_dir, dataname):
@@ -465,6 +573,7 @@ def load_linkx_dataset(data_dir, name):
         'edge_feat': None,
         'num_nodes': data.num_nodes
     }
+    dataset.num_nodes = data.num_nodes
     dataset.label = data.y
     return dataset
 
@@ -685,6 +794,10 @@ def load_ogb_dataset(data_dir, name):
 
 
 
+
+
+
+
 def load_pokec_mat(data_dir):
     """ requires pokec.mat """
     if not path.exists(f'{data_dir}/pokec/pokec.mat'):
@@ -710,3 +823,4 @@ def load_pokec_mat(data_dir):
     dataset.label = torch.tensor(label, dtype=torch.long)
     dataset.num_nodes = num_nodes
     return dataset
+
