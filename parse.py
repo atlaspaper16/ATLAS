@@ -1,6 +1,3 @@
-
-
-
 def parser_add_main_args(parser):
     # dataset and evaluation
     parser.add_argument('--dataset', type=str, default='actor')
@@ -39,10 +36,42 @@ def parser_add_main_args(parser):
     parser.add_argument('--eval_batch', action='store_true',
                     help='Use batched evaluation (mini-batch) instead of full-batch.')
 
-    parser.add_argument('--NF', action='store_true',
-                        help='Enable Neighbour Feature (default: disabled)')
+    # Neighbor features (NF): a switch, no value.
+    #   --NF            -> NF on (value is always 1.0: all NF dims kept)
+    #   (omitted)       -> NF off
+    #parser.add_argument('--NF', action='store_const', const=1.0, default=0.0,
+    #                    help='Neighbor features on (switch, no value).')
+    
+    parser.add_argument('--NF', type=float, nargs='?', const=1.0, default=0.0,
+                    help='Neighbor features. --NF = keep all NF dims (1.0); '
+                         '--NF 0.8 = keep top 80%% by ATLAS-FR; omit = NF off.')
+
+    parser.add_argument('--NF_hops', type=int, default=1,
+                        help='Hops of neighbor aggregation for undirected NF (ignored with --dir: 1 hop).')
+    parser.add_argument('--NF_norm', type=str, default='sum', choices=['sum', 'row'],
+                        help="NF aggregation, with or without --dir: 'sum' = A X (used for the reported results), "
+                             "'row' = D^-1 A X (neighbor mean, Eq. 7 in the paper).")
+    # ATLAS-FR on community-embedding dims
+    parser.add_argument('--CFR', type=float, default=1.0,
+                        help='ATLAS-FR keep ratio (tau) for community-embedding dims, in (0,1]. '
+                             '1.0 = no reduction.')
     parser.add_argument('--LPF', type=int, default=-1,
                      help='LPF level (int). Enabled if > 0; set 0/-1 to disable.')
+    # Directional extension T_alpha (for directed graphs, e.g. arxiv-year, snap-patents).
+    # With --dir, --NF and --LPF use alpha*A_in(.)W_in + (1-alpha)*A_out(.)W_out instead of
+    # the undirected operator (NF: 1 hop, --NF_norm; LPF: --LPF hops, row-normalized).
+    parser.add_argument('--dir', action='store_true',
+                        help='Directed graph: --NF / --LPF use the gated A_in / A_out operator.')
+    parser.add_argument('--dir_init_alpha', type=float, default=0.5,
+                        help='Initial gate value alpha in (0,1).')
+    parser.add_argument('--dir_dropout', type=float, default=0.0,
+                        help='Dropout on the directional branch outputs.')
+    # MLP head
+    parser.add_argument('--model', dest='head', type=str, default='flat', choices=['flat', 'channel'],
+                        help="'flat' = one concatenated input (paper, Sec. 4); "
+                             "'channel' = per-channel projections + channel weights + skip from X (dirlpf.py).")
+    parser.add_argument('--channel_hidden', type=int, default=64,
+                        help='Per-channel projection width for --model channel.')
     # training
     parser.add_argument('--lr', type=float, default=0.0001)
     parser.add_argument('--weight_decay', type=float, default=5e-4)# 5e-4
@@ -53,5 +82,7 @@ def parser_add_main_args(parser):
     parser.add_argument('--save_model', action='store_true', help='whether to save model')
     parser.add_argument('--model_dir', type=str, default='./model/', help='where to save model')
 
-    parser.add_argument('--res', type=str, default='1',
-                    help="List of Louvain resolutions, e.g. --res 1.0 2.0 3.0 or 'None'")
+
+    parser.add_argument('--res', type=str, default='none',
+                        help="Louvain resolutions, e.g. --res '1.0 2.0'; "
+                             "'none' = adaptive search; omit = no community features")
