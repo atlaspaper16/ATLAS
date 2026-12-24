@@ -1,11 +1,12 @@
 # ATLAS: Adaptive Topology-based Learning at Scale for Homophilic and Heterophilic Graphs
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg)](https://doi.org/10.5281/zenodo.XXXXXXX)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25595592.svg)](https://doi.org/10.5281/zenodo.25595592)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Official code for the KDD 2027 paper **"ATLAS: Adaptive Topology-based Learning at Scale for Homophilic and Heterophilic Graphs"** by Turja Kundu and Sanjukta Bhowmick (University of North Texas).
 
 - **Paper:** https://doi.org/10.1145/3862868.3871228
-- **Archived code (Zenodo):** https://doi.org/10.5281/zenodo.XXXXXXX
+- **Archived code (Zenodo):** https://doi.org/10.5281/zenodo.25595592
 - **Source repository:** https://github.com/atlaspaper16/ATLAS
 
 ATLAS turns graph topology into precomputed input features and trains an MLP on them. The features are multi-resolution Louvain communities, one-hop neighbor features (NF), and multi-hop label priors (LPF). Training needs no message passing, and inference does not use the adjacency matrix.
@@ -22,6 +23,7 @@ ATLAS turns graph topology into precomputed input features and trains an MLP on 
 | `parse.py` | Command-line options |
 | `logger.py` | Result logging |
 | `run.sh` | Commands and hyperparameters for each dataset |
+| `LICENSE` | MIT License |
 | `data/` | Chameleon-Filtered and Squirrel-Filtered, with their splits |
 
 ## Requirements
@@ -188,10 +190,14 @@ Louvain and GPU training are not fully deterministic, so small differences from 
 }
 ```
 
+## License
+
+The code is released under the [MIT License](LICENSE). The datasets are not covered by this license. They belong to their original authors and keep their own terms.
+
 ## Contact
 
 Turja Kundu, turjakundu@my.unt.edu, or open an issue in this repository.
 
 ## Acknowledgement
 
-This work was partially supported by NSF CCF#2331301. The Arxiv-Year, Genius, Twitch-Gamers, Snap-Patents, Pokec, and Penn94 benchmarks come from LINKX. `logger.py` is adapted from OGB.
+Supported in part by NSF CCF#2331301. We thank the authors of [LINKX](https://github.com/CUAI/Non-Homophily-Large-Scale), [Platonov et al.](https://github.com/yandex-research/heterophilous-graphs), [SNAP](https://snap.stanford.edu/data/twitch_gamers.html), and [OGB](https://github.com/snap-stanford/ogb) for their data and code.
